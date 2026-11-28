@@ -61,12 +61,13 @@ void mobStatsOnNewMobCreated(int spawnParamIdx, int spawnFromUID)
   if (!mapConfig)
     return;
 
-  if (spawnFromUID == -1 && spawnParamIdx >= 0 && spawnParamIdx < mapConfig->MobSpawnParamsCount)
+  if (spawnParamIdx >= 0 && spawnParamIdx < mapConfig->MobSpawnParamsCount)
   {
     State.MobStats.NumAlive[spawnParamIdx]++;
-    State.MobStats.NumSpawnedThisRound[spawnParamIdx]++;
-    //State.MobStats.TotalAlive++;
-    State.MobStats.TotalSpawned++;
+    if (spawnFromUID == -1) {
+      State.MobStats.NumSpawnedThisRound[spawnParamIdx]++;
+      State.MobStats.TotalSpawned++;
+    }
   }
 }
 
@@ -86,13 +87,15 @@ void mobStatsOnNewMobSpawned(Moby *moby, int spawnFromUID, int fromThisClient)
 
   // increment stats if we haven't already run mobStatsOnNewMobCreated
   int spIdx = pvars->MobVars.SpawnParamsIdx;
-  if (spawnFromUID == -1 && !fromThisClient && spIdx >= 0 && spIdx < mapConfig->MobSpawnParamsCount)
+  if (!fromThisClient && spIdx >= 0 && spIdx < mapConfig->MobSpawnParamsCount)
   {
     State.MobStats.NumAlive[spIdx]++;
-    State.MobStats.NumSpawnedThisRound[spIdx]++;
-    State.MobStats.TotalAlive++;
-    State.MobStats.TotalSpawned++;
+    if (spawnFromUID == -1) {
+      State.MobStats.NumSpawnedThisRound[spIdx]++;
+      State.MobStats.TotalSpawned++;
+    }
   }
+  State.MobStats.TotalAlive++;
 }
 
 //--------------------------------------------------------------------------
@@ -444,7 +447,7 @@ void mobDestroy(Moby *moby, int hitByUID)
     return;
 
   struct MobPVar *pvars = (struct MobPVar *)moby->PVar;
-  if (!pvars)
+  if (!pvars || pvars->MobVars.Destroyed || pvars->MobVars.DestroyPending)
     return;
 
   // create event
@@ -460,9 +463,15 @@ void mobDestroy(Moby *moby, int hitByUID)
     if (damager)
       killedByPlayerId = (char)damager->PlayerId;
 
+    if (pvars->MobVars.Destroy == MOB_DESTROY_DESPAWN)
+      killedByPlayerId = MOB_DESTROY_PLAYER_ID_DESPAWN;
+    else if (pvars->MobVars.Destroy == MOB_DESTROY_REMOVED)
+      killedByPlayerId = MOB_DESTROY_PLAYER_ID_REMOVED;
+
     //
     guberEventWrite(guberEvent, &killedByPlayerId, sizeof(killedByPlayerId));
     guberEventWrite(guberEvent, &sourceId, sizeof(sourceId));
+    pvars->MobVars.DestroyPending = 1;
   }
 }
 
@@ -931,6 +940,46 @@ GuberEvent *mobCreateEvent(Moby *moby, u32 eventType)
 }
 
 //--------------------------------------------------------------------------
+// share removal accounting between destroy events and replacement spawns
+void mobHandleDestroyed(Moby* moby, int killedByPlayerId, enum MobDamageSource source)
+{
+  struct MobPVar* pvars = moby->PVar;
+  if (pvars->MobVars.Destroyed) return;
+  pvars->MobVars.Destroyed = 1;
+
+  if (mapConfig && mapConfig->Functions.OnMobDestroyedFunc)
+    mapConfig->Functions.OnMobDestroyedFunc(moby);
+  if (pvars->VTable && pvars->VTable->OnDestroy)
+    pvars->VTable->OnDestroy(moby, killedByPlayerId, source);
+
+  if (pvars->MobVars.Order >= 0) {
+    AllMobsSorted[(int)pvars->MobVars.Order] = NULL;
+    ++AllMobsSortedFreeSpots;
+    pvars->MobVars.Order = -1;
+  }
+  
+  mobStatsOnMobDestroyed(moby);
+}
+
+//--------------------------------------------------------------------------
+void mobHandleReplacement(Moby* moby, int spawnFromUID)
+{
+  if (spawnFromUID == -1) return;
+
+  GuberMoby* gm = (GuberMoby*)guberGetObjectByUID(spawnFromUID);
+  if (!gm || !gm->Moby || !gm->Moby->PVar || mobyIsDestroyed(gm->Moby) || !mobyIsMob(gm->Moby)) return;
+
+  struct MobPVar* pvars = moby->PVar;
+  struct MobPVar* oldPVars = gm->Moby->PVar;
+  if (oldPVars->MobVars.Destroyed) return;
+
+  pvars->MobVars.Health = maxf(1, oldPVars->MobVars.Health);
+  oldPVars->MobVars.Destroy = MOB_DESTROY_REMOVED;
+  mobHandleDestroyed(gm->Moby, -1, -1);
+  guberMobyDestroy(gm->Moby);
+}
+
+//--------------------------------------------------------------------------
 int mobHandleEvent_Spawn(Moby *moby, GuberEvent *event)
 {
   VECTOR p;
@@ -1058,24 +1107,7 @@ int mobHandleEvent_Spawn(Moby *moby, GuberEvent *event)
   mobySetState(moby, 0, -1);
   mobStatsOnNewMobSpawned(moby, spawnFromUID, fromThisClient);
 
-  // destroy spawn from
-  if (spawnFromUID != -1)
-  {
-    GuberMoby *gm = (GuberMoby *)guberGetObjectByUID(spawnFromUID);
-    if (gm && gm->Moby && gm->Moby->PVar && !mobyIsDestroyed(gm->Moby) && mobyIsMob(gm->Moby))
-    {
-      struct MobPVar *spawnFromPVars = (struct MobPVar *)gm->Moby->PVar;
-      pvars->MobVars.Health = maxf(1, spawnFromPVars->MobVars.Health); // copy health
-      if (spawnFromPVars->MobVars.Destroyed != 1)
-      {
-        // pass to mob destroy
-        if (pvars->VTable && pvars->VTable->OnDestroy)
-          pvars->VTable->OnDestroy(gm->Moby, -1, -1);
-
-        guberMobyDestroy(gm->Moby);
-      }
-    }
-  }
+  mobHandleReplacement(moby, spawnFromUID);
 
   // if we aren't in the sorted list, try and find an empty spot
   if (pvars->MobVars.Order < 0 && AllMobsSortedFreeSpots > 0)
@@ -1096,7 +1128,7 @@ int mobHandleEvent_Spawn(Moby *moby, GuberEvent *event)
 
   // pass to map
   if (mapConfig->Functions.OnMobSpawnedFunc)
-    mapConfig->Functions.OnMobSpawnedFunc(moby);
+    mapConfig->Functions.OnMobSpawnedFunc(moby, spawnFromUID, fromThisClient);
 
   // pass to mob handler
   if (pvars->VTable && pvars->VTable->OnSpawn)
@@ -1130,6 +1162,11 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
   if (killedByPlayerId == MOB_DESTROY_PLAYER_ID_DESPAWN) {
     pvars->MobVars.Destroy = MOB_DESTROY_DESPAWN;
     killedByPlayerId = -1;
+  } else if (killedByPlayerId == MOB_DESTROY_PLAYER_ID_REMOVED) {
+    pvars->MobVars.Destroy = MOB_DESTROY_REMOVED;
+    killedByPlayerId = -1;
+  } else {
+    pvars->MobVars.Destroy = killedByPlayerId < 0 ? MOB_DESTROY_UNCREDITED : MOB_DESTROY_KILLED;
   }
 
   int weaponId = getWeaponIdFromDamageSource(sourceId);
@@ -1137,13 +1174,7 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
   // measure shared credit from the mob before destroy callbacks
   int canShareKill = localPlayer && !playerIsDead(localPlayer) && vector_sqrdistance(moby->Position, localPlayer->PlayerPosition) <= MOB_KILL_SHARE_RADIUS * MOB_KILL_SHARE_RADIUS;
 
-  // pass death to map
-  if (mapConfig && mapConfig->Functions.OnMobDestroyedFunc)
-    mapConfig->Functions.OnMobDestroyedFunc(moby);
-
-  // pass to mob handler
-  if (pvars->VTable && pvars->VTable->OnDestroy)
-    pvars->VTable->OnDestroy(moby, killedByPlayerId, sourceId);
+  mobHandleDestroyed(moby, killedByPlayerId, sourceId);
 
   int bolts = pvars->MobVars.Config.Bolts;
   float xp = pvars->MobVars.Config.Xp;
@@ -1243,16 +1274,8 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
       mapConfig->Functions.OnMobKilledFunc(moby, killedByPlayerId, sourceId);
   }
 
-  if (pvars->MobVars.Order >= 0)
-  {
-    AllMobsSorted[(int)pvars->MobVars.Order] = NULL;
-    ++AllMobsSortedFreeSpots;
-  }
-
-  mobStatsOnMobDestroyed(moby);
   guberMobyDestroy(moby);
   moby->ModeBits &= ~0x30;
-  pvars->MobVars.Destroyed = 1;
 
 #if LOG_STATS2
   DPRINTF("mob destroy event %08X, %08X, by client %d, (%d)\n", (u32)moby, (u32)event, killedByPlayerId, State.MobStats.TotalAlive);
@@ -1643,6 +1666,8 @@ void mobRegisterNpc(Moby *moby)
   pvars->MobVars.Health = pvars->MobVars.Config.Health;
   pvars->MobVars.Order = -1;
   pvars->MobVars.TimeLastGroundedTicks = 0;
+  pvars->MobVars.RespawnPending = 0;
+  pvars->MobVars.DestroyPending = 0;
   vector_copy(pvars->MobVars.MoveVars.NextPosition, moby->Position);
 #if MOB_NO_MOVE
   pvars->MobVars.Config.Speed = 0.001;
@@ -1709,11 +1734,10 @@ void mobPopulateSpawnArgsFromConfig(struct MobSpawnEventArgs *output, struct Mob
 //--------------------------------------------------------------------------
 int mobCreate(struct MobCreateArgs *args)
 {
-  // log
-  mobStatsOnNewMobCreated(args->SpawnParamsIdx, args->SpawnFromUID);
-
-  if (mapConfig->Functions.OnMobCreateFunc)
-    return mapConfig->Functions.OnMobCreateFunc(args);
+  if (mapConfig->Functions.OnMobCreateFunc && mapConfig->Functions.OnMobCreateFunc(args)) {
+    mobStatsOnNewMobCreated(args->SpawnParamsIdx, args->SpawnFromUID);
+    return 1;
+  }
 
   return 0;
 }

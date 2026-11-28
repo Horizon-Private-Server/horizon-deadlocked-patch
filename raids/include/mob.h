@@ -16,8 +16,9 @@
 //#include "reaper.h"
 #include "game.h"
 
-// shared with map code; despawns use the existing destroy event payload
+// shared with map code; removal reasons use the existing destroy event payload
 #define MOB_DESTROY_PLAYER_ID_DESPAWN (-2)
+#define MOB_DESTROY_PLAYER_ID_REMOVED (-3)
 
 enum MobDestroyType
 {
@@ -25,6 +26,7 @@ enum MobDestroyType
   MOB_DESTROY_KILLED = 1,
   MOB_DESTROY_UNCREDITED = 2,
   MOB_DESTROY_DESPAWN = 3,
+  MOB_DESTROY_REMOVED = 4,
 };
 
 enum MobEvent
@@ -273,7 +275,12 @@ struct MobVars
   u8 DifficultyStars;
   u8 HitSoundId;
   u8 HitSoundId2;
+  u8 RespawnPending;
+  u8 DestroyPending;
 };
+
+// npc pvars embed this layout; pending flags use existing tail padding
+typedef char MobVarsSizeCheck[sizeof(struct MobVars) == 400 ? 1 : -1];
 
 // warning: multiple differing types with the same name, only one recovered
 struct ReactVars
