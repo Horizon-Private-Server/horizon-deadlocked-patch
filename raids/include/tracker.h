@@ -8,7 +8,7 @@
 #include <libdl/player.h>
 #include <libdl/math3d.h>
 
-void trackerLogKill(int killedByPlayerId, u64 bolts, u64 playerXp);
+void trackerLogKill(int killedByPlayerId);
 void trackerLogLootDrop(void);
 void trackerTick(void);
 void trackerDraw(void);

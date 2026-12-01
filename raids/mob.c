@@ -1225,7 +1225,7 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
     }
 
     // log
-    trackerLogKill(killedByPlayerId, bolts, appliedPlayerXp);
+    trackerLogKill(killedByPlayerId);
     contractHandleKill(pvars->MobVars.SpawnParamsIdx);
 
     // spawn loot chance

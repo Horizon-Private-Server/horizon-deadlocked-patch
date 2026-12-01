@@ -16,6 +16,7 @@
 #include "include/utils.h"
 #include "include/game.h"
 #include "include/bank.h"
+#include "include/tracker.h"
 #include "include/mob.h"
 #include "include/loot.h"
 #include "config.h"
@@ -25,20 +26,24 @@
 struct TrackerState
 {
   long TimeStarted;
-  u32 PlayerLevels;
-  int LastPlayerLevel;
-  char HasPlayerLevelSnapshot;
-  u32 LootDrops;
-  u32 Kills;
   u64 Bolts;
   u64 PlayerXp;
-  u64 ClassXp[BANK_MAX_CLASSES];
-  u32 ClassLevels[BANK_MAX_CLASSES];
+  u64 Dreadpoints;
+  u64 LastPlayerXp;
+  u64 LastDreadpoints;
   u64 LastClassXp[BANK_MAX_CLASSES];
-  char HasClassXpSnapshot;
   double WeaponExperience;
   double LastWeaponExperience;
+  u32 PlayerLevels;
+  int LastPlayerLevel;
+  u32 LootDrops;
+  u32 Kills;
+  u32 LastBolts;
+  u32 ClassLevels[BANK_MAX_CLASSES];
   u32 WeaponLevels;
+  char HasAccountSnapshot;
+  char HasPlayerLevelSnapshot;
+  char HasClassXpSnapshot;
   char HasWeaponXpSnapshot;
   char Enabled;
 } TrackerState;
@@ -110,8 +115,8 @@ void trackerDraw(void)
       const RaidsClassDef_t *def = classType >= 0 && classType < BANK_MAX_CLASSES ? bank->GetClassDefinition(classType) : NULL;
       if (def)
       {
-        double classXpPerMinute = dt > 0 ? (double)TrackerState.ClassXp[classType] * 60 / dt : 0;
-        snprintf(strBuf, sizeof(strBuf), "%s (+%dLVL) Dread Points: %'llu (%.0f /min)", def->Name, TrackerState.ClassLevels[classType], (unsigned long long)TrackerState.ClassXp[classType], classXpPerMinute);
+        double dreadpointsPerMinute = dt > 0 ? (double)TrackerState.Dreadpoints * 60 / dt : 0;
+        snprintf(strBuf, sizeof(strBuf), "%s (+%dLVL) Dread Points: %'llu (%.0f /min)", def->Name, TrackerState.ClassLevels[classType], (unsigned long long)TrackerState.Dreadpoints, dreadpointsPerMinute);
       }
     }
   }
@@ -125,7 +130,7 @@ void trackerDraw(void)
 }
 
 //--------------------------------------------------------------------------
-void trackerLogKill(int killedByPlayerId, u64 bolts, u64 playerXp)
+void trackerLogKill(int killedByPlayerId)
 {
   if (!TrackerState.Enabled)
     return;
@@ -136,10 +141,6 @@ void trackerLogKill(int killedByPlayerId, u64 bolts, u64 playerXp)
   {
     TrackerState.Kills++;
   }
-
-  // log rewards
-  TrackerState.PlayerXp += playerXp;
-  TrackerState.Bolts += bolts;
 }
 
 //--------------------------------------------------------------------------
@@ -149,6 +150,33 @@ void trackerLogLootDrop(void)
     return;
 
   TrackerState.LootDrops++;
+}
+
+//--------------------------------------------------------------------------
+void trackerUpdateAccountRewards(void)
+{
+  if (!hasMapConfig() || !mapConfig->BankVTable) return;
+
+  struct BankVTable* bank = mapConfig->BankVTable;
+  if (!bank->GetHasAccount() || bank->HasPendingAccountRequest()) return;
+  RaidsPlayerBank_t* localBank = bank->GetLocalBank();
+  if (!localBank) return;
+  RaidsPlayerAccount_t* account = &localBank->Account;
+
+  // count account gains from every source without counting spending as negative earnings
+  if (TrackerState.Enabled && TrackerState.HasAccountSnapshot) {
+    if (account->Bolts > TrackerState.LastBolts)
+      TrackerState.Bolts += account->Bolts - TrackerState.LastBolts;
+    if (account->Experience > TrackerState.LastPlayerXp)
+      TrackerState.PlayerXp += account->Experience - TrackerState.LastPlayerXp;
+    if (account->Dreadpoints > TrackerState.LastDreadpoints)
+      TrackerState.Dreadpoints += account->Dreadpoints - TrackerState.LastDreadpoints;
+  }
+
+  TrackerState.LastBolts = account->Bolts;
+  TrackerState.LastPlayerXp = account->Experience;
+  TrackerState.LastDreadpoints = account->Dreadpoints;
+  TrackerState.HasAccountSnapshot = 1;
 }
 
 //--------------------------------------------------------------------------
@@ -167,7 +195,6 @@ void trackerUpdateClassXp(void)
     u64 xp = bank->GetClassXP(i);
     if (TrackerState.Enabled && TrackerState.HasClassXpSnapshot && xp > TrackerState.LastClassXp[i])
     {
-      TrackerState.ClassXp[i] += xp - TrackerState.LastClassXp[i];
       RaidsPlayerClassProgress_t playerClass = { .ClassType = i };
       int levels = bank->GetClassLevel(&playerClass, xp) - bank->GetClassLevel(&playerClass, TrackerState.LastClassXp[i]);
       if (levels > 0)
@@ -225,7 +252,9 @@ void trackerReset(void)
   TrackerState.Bolts = 0;
   TrackerState.LootDrops = 0;
   TrackerState.PlayerXp = 0;
-  memset(TrackerState.ClassXp, 0, sizeof(TrackerState.ClassXp));
+  TrackerState.Dreadpoints = 0;
+  TrackerState.HasAccountSnapshot = 0;
+  trackerUpdateAccountRewards();
   memset(TrackerState.ClassLevels, 0, sizeof(TrackerState.ClassLevels));
   TrackerState.HasClassXpSnapshot = 0;
   trackerUpdateClassXp();
@@ -245,6 +274,7 @@ void trackerTick(void)
   if (!isInGame())
     return;
 
+  trackerUpdateAccountRewards();
   trackerUpdateClassXp();
   trackerUpdateWeaponXp();
   trackerUpdatePlayerLevel();
