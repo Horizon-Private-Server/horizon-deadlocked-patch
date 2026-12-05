@@ -1,6 +1,7 @@
 #ifndef _PATCH_COMMON_
 #define _PATCH_COMMON_
 
+#include <tamtypes.h>
 #include <libdl/graphics.h>
 #include <libdl/math3d.h>
 
@@ -29,6 +30,41 @@ enum COMMON_QUAD_FLAGS
   COMMON_QUAD_ZWRITE = 1,
   COMMON_QUAD_CLAMP = 2,
 };
+
+enum DzoCustomStatScope
+{
+  DZO_CUSTOM_STAT_SCOPE_MAP,
+  DZO_CUSTOM_STAT_SCOPE_MODE,
+};
+
+enum DzoCustomStatType
+{
+  DZO_CUSTOM_STAT_TYPE_ADD,
+  DZO_CUSTOM_STAT_TYPE_MAX,
+  DZO_CUSTOM_STAT_TYPE_MIN,
+  DZO_CUSTOM_STAT_TYPE_SET,
+};
+
+enum DzoCustomStatKind
+{
+  DZO_CUSTOM_STAT_KIND_INT,
+  DZO_CUSTOM_STAT_KIND_FLOAT,
+  DZO_CUSTOM_STAT_KIND_MILLISECONDS,
+};
+
+struct DzoCustomStatCommand
+{
+  u64 Value;
+  char Namespace[48];
+  char Name[64];
+  u8 Version;
+  u8 Scope;
+  u8 Type;
+  u8 Kind;
+  u8 Padding[4];
+};
+
+typedef char DzoCustomStatCommandSizeCheck[(sizeof(struct DzoCustomStatCommand) == 128) ? 1 : -1];
 
 /*
  * NAME :    randomUnit
@@ -331,5 +367,83 @@ void gfxHelperDrawBillboard_WS(const VECTOR position, float offsetX, float offse
 int intArrayContains(int *list, int count, int value);
 int charArrayContains(char *list, int count, char value);
 int libcRand(void);
+
+//------------------------------------------------------------------------------
+/*
+ * NAME :    dzoSendCustomStatInt
+ *
+ * DESCRIPTION :
+ *       Sends a signed integer custom progression stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      value:          Signed 64-bit integer amount or record.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatInt(enum DzoCustomStatScope scope, const char *scopeName, const char *name, enum DzoCustomStatType type, s64 value);
+
+/*
+ * NAME :    dzoSendCustomStatFloat
+ *
+ * DESCRIPTION :
+ *       Sends a floating-point custom progression stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *       The caller is responsible for supplying a finite value.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      value:          Finite double-precision amount or record.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatFloat(enum DzoCustomStatScope scope, const char *scopeName, const char *name, enum DzoCustomStatType type, double value);
+
+/*
+ * NAME :    dzoSendCustomStatMs
+ *
+ * DESCRIPTION :
+ *       Sends a custom progression time stat to the local DZO client.
+ *
+ * NOTES :
+ *       Updates the local DZO client. Strings must be null-terminated and nonempty,
+ *       with no bytes below 0x20. ADD sends an amount; MAX/MIN send a record;
+ *       SET overwrites the value.
+ *       Negative times are rejected.
+ *
+ * ARGS :
+ *      scope:          Map or mode namespace.
+ *      scopeName:      Namespace, at most 47 bytes excluding the terminator.
+ *                      NULL uses the current map loader filename for map scope.
+ *      name:           Stat name, at most 63 bytes excluding the terminator.
+ *      type:           ADD, MAX, MIN, or SET merge operation.
+ *      milliseconds:   Nonnegative time amount or record in milliseconds.
+ *
+ * RETURN :
+ *       1 if the command is emitted, otherwise 0.
+ *
+ */
+int dzoSendCustomStatMs(enum DzoCustomStatScope scope, const char *scopeName, const char *name, enum DzoCustomStatType type, s64 milliseconds);
 
 #endif // _PATCH_COMMON_
