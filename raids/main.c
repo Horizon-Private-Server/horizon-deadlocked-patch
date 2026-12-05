@@ -46,6 +46,7 @@
 #include "include/bubble.h"
 #include "include/stats.h"
 #include "include/tracker.h"
+#include "include/dzo_stats.h"
 #include "include/utils.h"
 #include "include/interop.h"
 #include "include/xp.h"
@@ -274,6 +275,7 @@ int collisionIdIsWalkable(int collisionId)
 //--------------------------------------------------------------------------
 void onMissionComplete(int cuboidIdx)
 {
+  raidsDzoStatsComplete();
   int lootCount = 7;
   Player *player = playerGetFromSlot(0);
   VECTOR pos;
@@ -737,6 +739,7 @@ void initialize(PatchStateContainer_t *gameState)
 
     // clear state
     memset(&State, 0, sizeof(State));
+    raidsDzoStatsInit();
     State.Settings = &settingsUserSettings;
     State.AllMobsSorted = AllMobsSorted;
     State.AllMobsSortedCount = MAX_MOBS_ALIVE;
@@ -1296,6 +1299,7 @@ void gameStart(struct GameModule *module, PatchStateContainer_t *gameState)
     // end game
     if (State.GameOver == 1)
     {
+      raidsDzoStatsSend();
       gameEnd(4);
       State.GameOver = 2;
     }
@@ -1315,6 +1319,7 @@ void gameStart(struct GameModule *module, PatchStateContainer_t *gameState)
   statsTick();
   trackerTick();
   contractTick();
+  raidsDzoStatsSend();
 
 #if DEBUG
   if (padGetButton(0, PAD_L1 | PAD_CROSS))

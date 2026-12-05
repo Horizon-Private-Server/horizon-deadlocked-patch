@@ -19,6 +19,7 @@
 #include "include/mob.h"
 #include "include/loot.h"
 #include "include/tracker.h"
+#include "include/dzo_stats.h"
 #include "config.h"
 #include "common.h"
 
@@ -182,6 +183,7 @@ int lootOnGenerateLootResponseRemote(void *connection, void *data)
   struct RaidsGenerateLootDropResponse msg;
   memcpy(&msg, data, sizeof(msg));
 
+  raidsDzoStatsLoot(&msg.Drop);
   lootSpawn(msg.Position, &msg.Drop);
   trackerLogLootDrop();
 

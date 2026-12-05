@@ -19,6 +19,7 @@
 #include <libdl/team.h>
 #include "include/loot.h"
 #include "include/tracker.h"
+#include "include/dzo_stats.h"
 #include "include/contract.h"
 #include "include/interop.h"
 
@@ -1201,9 +1202,9 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
     u32 appliedPlayerXp = 0;
     if (localPlayer && (killedByLocal || !playerIsDead(localPlayer)))
     {
-      if (killedByLocal)
-        pState->State.Bolts += bolts;
+      if (killedByLocal) pState->State.Bolts += bolts;
       mapConfig->Functions.SpawnBoltRewardFunc(moby->Position, (u32)bolts, pvars->MobVars.DifficultyStars);
+
       if (killedByLocal || canShareKill)
       {
         // share half hero xp with nearby living party members
@@ -1226,6 +1227,7 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
 
     // log
     trackerLogKill(killedByPlayerId);
+    raidsDzoStatsKill(killedByPlayerId);
     contractHandleKill(pvars->MobVars.SpawnParamsIdx);
 
     // spawn loot chance

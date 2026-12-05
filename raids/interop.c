@@ -10,6 +10,7 @@
 #include "include/mob.h"
 #include "include/bubble.h"
 #include "include/loot.h"
+#include "include/dzo_stats.h"
 
 void onMissionComplete(int cuboidIdx);
 void onMissionFail(void);
@@ -33,6 +34,8 @@ void raidsInteropInit(void)
   mapConfig->Functions.ModeOnMissionFailFunc = &onMissionFail;
   mapConfig->Functions.ModeProcessPlayerDamageFunc = &raidsProcessPlayerDamage;
   mapConfig->Functions.ModeDrawHudFunc = &raidsDrawHud;
+  mapConfig->Functions.ModeProgressionRewardFunc = &raidsDzoStatsReward;
+  mapConfig->Functions.ModeProgressionContractsFunc = &raidsDzoStatsContracts;
 }
 
 //--------------------------------------------------------------------------
@@ -61,6 +64,7 @@ void raidsOnPlayerUpdate(Player *player)
 //--------------------------------------------------------------------------
 void raidsOnPlayerDied(Player *player)
 {
+  if (player) raidsDzoStatsDeath(player->PlayerId);
   if (hasMapConfig() && mapConfig->Functions.OnPlayerDiedFunc)
     mapConfig->Functions.OnPlayerDiedFunc(player);
 }

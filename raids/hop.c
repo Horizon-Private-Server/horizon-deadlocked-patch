@@ -13,6 +13,7 @@
 #include <libdl/graphics.h>
 #include "include/utils.h"
 #include "include/hop.h"
+#include "include/dzo_stats.h"
 #include "include/game.h"
 #include "config.h"
 #include "common.h"
@@ -225,7 +226,13 @@ void hopDo(void)
   if (mapConfig && mapConfig->BankVTable && mapConfig->BankVTable->SendContractStatsToServer)
     mapConfig->BankVTable->SendContractStatsToServer();
 
+  // flush map earnings before replacing run identity
+  if (hasMapConfig() && mapConfig->Functions.PayoutBoltRewardsForWorldHopFunc)
+    mapConfig->Functions.PayoutBoltRewardsForWorldHopFunc();
+  raidsDzoStatsSend();
+
   // reset init
+  raidsDzoStatsInit();
   State.MissionStartTime = 0;
   State.MissionPartySize = 0;
   State.MissionStatus = RAIDS_MISSION_ACTIVE;
@@ -238,9 +245,6 @@ void hopDo(void)
   // save inventory before hop
   if (hasMapConfig())
   {
-    if (mapConfig->Functions.PayoutBoltRewardsForWorldHopFunc)
-      mapConfig->Functions.PayoutBoltRewardsForWorldHopFunc();
-
     struct BankVTable *bankVTable = mapConfig->BankVTable;
     if (bankVTable && bankVTable->GetHasAccount())
       bankVTable->SendAccountToServer();
