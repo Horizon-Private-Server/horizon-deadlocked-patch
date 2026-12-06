@@ -211,16 +211,19 @@ void raidsDzoStatsSendFastestClear(void)
 }
 
 //--------------------------------------------------------------------------
-void raidsDzoStatsUpdateTitles(void)
+void raidsDzoStatsUpdateAccountStats(void)
 {
   raidsDzoStats.TotalOwnedTitles = 0;
-  raidsDzoStats.Flags &= ~DZO_RAIDS_TITLES_AVAILABLE;
+  raidsDzoStats.HeroLevel = 0;
+  raidsDzoStats.Flags &= ~(DZO_RAIDS_TITLES_AVAILABLE | DZO_RAIDS_HERO_LEVEL_AVAILABLE);
   if (!hasMapConfig() || !mapConfig->BankVTable) return;
 
   struct BankVTable* bank = mapConfig->BankVTable;
   if (!bank->GetHasAccount() || bank->HasPendingAccountRequest()) return;
   RaidsPlayerBank_t* localBank = bank->GetLocalBank();
   if (!localBank) return;
+
+  raidsDzoStats.HeroLevel = bank->GetLevel() + 1;
 
   // exclude the unequipped title and count valid title bits without 128-bit shifts
   u32 words[BANK_TITLE_CAPACITY / 32];
@@ -230,7 +233,7 @@ void raidsDzoStatsUpdateTitles(void)
     if (words[title / 32] & (1u << (title % 32)))
       ++raidsDzoStats.TotalOwnedTitles;
   }
-  raidsDzoStats.Flags |= DZO_RAIDS_TITLES_AVAILABLE;
+  raidsDzoStats.Flags |= DZO_RAIDS_TITLES_AVAILABLE | DZO_RAIDS_HERO_LEVEL_AVAILABLE;
 }
 
 //--------------------------------------------------------------------------
@@ -256,7 +259,7 @@ void raidsDzoStatsSend(void)
   else
     raidsDzoStats.Flags &= ~DZO_RAIDS_REWARDS_AVAILABLE;
 
-  raidsDzoStatsUpdateTitles();
+  raidsDzoStatsUpdateAccountStats();
   interop->SendCustomCommandToClient(CUSTOM_DZO_CMD_ID_RAIDS_STATS, sizeof(raidsDzoStats), &raidsDzoStats);
   raidsDzoStatsSendTotalClears();
   raidsDzoStatsSendDifficultyClears();

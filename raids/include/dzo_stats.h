@@ -26,14 +26,17 @@ enum DzoRaidsStatsFlags
   DZO_RAIDS_COMPLETED = (1u << 2),
   DZO_RAIDS_DEATHLESS = (1u << 3),
   DZO_RAIDS_TITLES_AVAILABLE = (1u << 4),
+  DZO_RAIDS_HERO_LEVEL_AVAILABLE = (1u << 5),
 };
 
 //--------------------------------------------------------------------------
 // structs
 //--------------------------------------------------------------------------
-// counters are per map except Contracts and TotalOwnedTitles, which are account totals
+// counters are per map except Contracts, TotalOwnedTitles and HeroLevel, which are account values
 // earnings, spending and upgrade outcomes count local activity without seeding account totals
-// when TITLES_AVAILABLE is set, DZO merges TotalOwnedTitles with MAX across accounts
+// TotalOwnedTitles and HeroLevel are current values; DZO merges each with MAX across accounts
+// each current value is valid only when its corresponding AVAILABLE flag is set
+// HeroLevel is one-based, matching the displayed hero level
 // times use game milliseconds and difficulty uses zero-based stars
 typedef struct DzoRaidsStats
 {
@@ -54,6 +57,7 @@ typedef struct DzoRaidsStats
   u32 SuccessfulUpgrades;
   u32 FailedUpgrades;
   u32 TotalOwnedTitles;
+  u32 HeroLevel;
 } DzoRaidsStats_t;
 
 //--------------------------------------------------------------------------
@@ -77,6 +81,7 @@ typedef char DzoRaidsStatsContractsOffsetCheck[offsetof(DzoRaidsStats_t, Contrac
 typedef char DzoRaidsStatsSuccessfulUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, SuccessfulUpgrades) == 88 ? 1 : -1];
 typedef char DzoRaidsStatsFailedUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, FailedUpgrades) == 92 ? 1 : -1];
 typedef char DzoRaidsStatsTotalOwnedTitlesOffsetCheck[offsetof(DzoRaidsStats_t, TotalOwnedTitles) == 96 ? 1 : -1];
+typedef char DzoRaidsStatsHeroLevelOffsetCheck[offsetof(DzoRaidsStats_t, HeroLevel) == 100 ? 1 : -1];
 
 //--------------------------------------------------------------------------
 // function declarations
