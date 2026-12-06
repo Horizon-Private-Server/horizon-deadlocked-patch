@@ -25,13 +25,15 @@ enum DzoRaidsStatsFlags
   DZO_RAIDS_CONTRACTS_AVAILABLE = (1u << 1),
   DZO_RAIDS_COMPLETED = (1u << 2),
   DZO_RAIDS_DEATHLESS = (1u << 3),
+  DZO_RAIDS_TITLES_AVAILABLE = (1u << 4),
 };
 
 //--------------------------------------------------------------------------
 // structs
 //--------------------------------------------------------------------------
-// counters are per map except Contracts, which is the server's lifetime total
+// counters are per map except Contracts and TotalOwnedTitles, which are account totals
 // earnings, spending and upgrade outcomes count local activity without seeding account totals
+// when TITLES_AVAILABLE is set, DZO merges TotalOwnedTitles with MAX across accounts
 // times use game milliseconds and difficulty uses zero-based stars
 typedef struct DzoRaidsStats
 {
@@ -51,12 +53,13 @@ typedef struct DzoRaidsStats
   u32 Contracts;
   u32 SuccessfulUpgrades;
   u32 FailedUpgrades;
+  u32 TotalOwnedTitles;
 } DzoRaidsStats_t;
 
 //--------------------------------------------------------------------------
 // layout checks
 //--------------------------------------------------------------------------
-typedef char DzoRaidsStatsSizeCheck[sizeof(DzoRaidsStats_t) == 96 ? 1 : -1];
+typedef char DzoRaidsStatsSizeCheck[sizeof(DzoRaidsStats_t) == 104 ? 1 : -1];
 typedef char DzoRaidsStatsHeroXpOffsetCheck[offsetof(DzoRaidsStats_t, HeroXp) == 0 ? 1 : -1];
 typedef char DzoRaidsStatsDreadPointsOffsetCheck[offsetof(DzoRaidsStats_t, DreadPoints) == 8 ? 1 : -1];
 typedef char DzoRaidsStatsBoltsEarnedOffsetCheck[offsetof(DzoRaidsStats_t, BoltsEarned) == 16 ? 1 : -1];
@@ -73,6 +76,7 @@ typedef char DzoRaidsStatsLootOffsetCheck[offsetof(DzoRaidsStats_t, Loot) == 64 
 typedef char DzoRaidsStatsContractsOffsetCheck[offsetof(DzoRaidsStats_t, Contracts) == 84 ? 1 : -1];
 typedef char DzoRaidsStatsSuccessfulUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, SuccessfulUpgrades) == 88 ? 1 : -1];
 typedef char DzoRaidsStatsFailedUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, FailedUpgrades) == 92 ? 1 : -1];
+typedef char DzoRaidsStatsTotalOwnedTitlesOffsetCheck[offsetof(DzoRaidsStats_t, TotalOwnedTitles) == 96 ? 1 : -1];
 
 //--------------------------------------------------------------------------
 // function declarations
