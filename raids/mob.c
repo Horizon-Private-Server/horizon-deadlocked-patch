@@ -11,6 +11,7 @@
 #include <libdl/collision.h>
 #include <libdl/graphics.h>
 #include <libdl/moby.h>
+#include <libdl/math.h>
 #include <libdl/math3d.h>
 #include <libdl/net.h>
 #include <libdl/random.h>
@@ -24,6 +25,7 @@
 #include "include/interop.h"
 
 #define MOB_KILL_SHARE_RADIUS (50.0f)
+#define MOB_MAX_REWARD (0xFFFFFFFFu)
 
 int mobInMobMove = 0;
 Moby *mobFirstInList = 0;
@@ -1177,8 +1179,8 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
 
   mobHandleDestroyed(moby, killedByPlayerId, sourceId);
 
-  int bolts = pvars->MobVars.Config.Bolts;
-  float xp = pvars->MobVars.Config.Xp;
+  u32 bolts = (u32)CLAMP(pvars->MobVars.Config.Bolts * mapConfig->MobBoltsMultiplier, 0.0, (float)MOB_MAX_REWARD);
+  float xp = (float)pvars->MobVars.Config.Xp * mapConfig->MobXpMultiplier;
 
   if (killedByPlayerId >= 0 && killedByPlayerId < GAME_MAX_PLAYERS)
   {
@@ -1195,8 +1197,9 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
       xp += xp * xpModCount * XP_ALPHAMOD_XP_PERC;
     }
 
-    // round up
+    // finalize xp after all multipliers
     xp = ceilf(xp);
+    u32 xpReward = CLAMP((u32)xp, 0.0, MOB_MAX_REWARD);
 
     // receive bolts & xp
     u32 appliedPlayerXp = 0;
@@ -1208,7 +1211,7 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
       if (killedByLocal || canShareKill)
       {
         // share half hero xp with nearby living party members
-        appliedPlayerXp = (u32)(killedByLocal ? xp : xp / 2);
+        appliedPlayerXp = killedByLocal ? xpReward : xpReward / 2;
         mapConfig->BankVTable->AddXP(appliedPlayerXp);
       }
     }
@@ -1216,13 +1219,13 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
     // share half weapon xp with nearby living party members
     if (killedByLocal)
     {
-      mapConfig->BankVTable->AddWeaponXP(xp);
+      mapConfig->BankVTable->AddWeaponXP(xpReward);
       if (killedByPlayer == localPlayer)
-        raidsXpNotifyKill((u32)xp);
+        raidsXpNotifyKill(xpReward);
     }
     else if (canShareKill)
     {
-      mapConfig->BankVTable->AddWeaponXP((double)(xp / 2));
+      mapConfig->BankVTable->AddWeaponXP((double)xpReward / 2);
     }
 
     // log
