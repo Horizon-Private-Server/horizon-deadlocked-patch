@@ -50,11 +50,9 @@ void hopLoadMapStats(char *mapFilename, char *mapName)
 //--------------------------------------------------------------------------
 void hopCancel(void)
 {
-  // refund host
-  if (State.PendingWorldHopMapDef && State.PendingWorldHopAtTime && gameAmIHost())
-  {
-    mapConfig->BankVTable->AddBolts(hopCost);
-  }
+  // release the local hold without reporting earnings
+  if (hopCost > 0 && hasMapConfig() && mapConfig->BankVTable)
+    mapConfig->BankVTable->ReturnReservedBolts(hopCost);
 
   State.PendingWorldHopAtTime = 0;
   State.PendingWorldHopMapDef = NULL;
@@ -64,14 +62,25 @@ void hopCancel(void)
 }
 
 //--------------------------------------------------------------------------
+void hopBroadcastCancel(void)
+{
+  hopCancel();
+
+  void* connection = netGetDmeServerConnection();
+  if (!connection) return;
+
+  struct HopOnBeginMsg msg = {0};
+  netBroadcastCustomAppMessage(NET_DELIVERY_CRITICAL, connection, CUSTOM_MSG_BEGIN_WORLD_HOP, sizeof(msg), &msg);
+}
+
+//--------------------------------------------------------------------------
 int hopPrepare(char *mapFilename, int difficulty, int cost, int loadAtTime, int mapVersion)
 {
-  // check if msg is canceling hop
-  if (!mapFilename || !mapFilename[0])
-  {
-    hopCancel();
-    return 0;
-  }
+  // replacing a pending destination releases its hold before making another
+  hopCancel();
+  if (cost < 0) return 0;
+
+  if (!mapFilename || !mapFilename[0]) return 0;
 
   // find map
   if (PATCH_INTEROP && PATCH_INTEROP->GetCustomMapDefCount)
@@ -87,17 +96,17 @@ int hopPrepare(char *mapFilename, int difficulty, int cost, int loadAtTime, int 
         if ((mapVersion >= 0 && def->Version != mapVersion) || PATCH_INTEROP->ReadCustomMapExtraData(def->Filename, &exData, sizeof(exData), CUSTOM_MODE_RAIDS) != sizeof(exData) || exData.RaidsVersion != CMODE_RAIDS_VERSION)
           break;
 
+        // reserve the host's cost until the destination is ready to load
+        if (gameAmIHost() && cost > 0) {
+          if (!hasMapConfig() || !mapConfig->BankVTable) return 0;
+          if (!mapConfig->BankVTable->ReserveBolts(cost)) return 0;
+          hopCost = cost;
+        }
+
         State.PendingWorldHopMapDef = def;
         State.PendingWorldHopAtTime = loadAtTime;
         State.PendingWorldHopDifficultyStars = difficulty;
         hopMissionType = exData.MissionType;
-
-        // charge host
-        if (gameAmIHost())
-        {
-          hopCost = cost;
-          mapConfig->BankVTable->SubBolts(cost);
-        }
         return 1;
       }
     }
@@ -114,7 +123,6 @@ int hopOnBeginRemote(void *connection, void *data)
   memcpy(&msg, data, sizeof(msg));
 
   // check if msg is canceling hop
-  hopCost = 0;
   if (!msg.MapFilename[0])
   {
     hopCancel();
@@ -195,6 +203,26 @@ void hopBegin(char *mapFilename, int difficulty, int cost, int delayMs)
 }
 
 //--------------------------------------------------------------------------
+int hopTryCommitCost(void)
+{
+  if (hopCost <= 0) return 1;
+  if (!hasMapConfig() || !mapConfig->BankVTable) return 0;
+
+  struct BankVTable* bank = mapConfig->BankVTable;
+  if (!bank->GetHasAccount() || bank->HasPendingAccountRequest()) return 0;
+
+  int cost = hopCost;
+  int returned = bank->ReturnReservedBolts(cost);
+  hopCost = 0;
+  if (!returned || !bank->SpendBolts(cost)) {
+    hopBroadcastCancel();
+    return 0;
+  }
+
+  return 1;
+}
+
+//--------------------------------------------------------------------------
 void hopDo(void)
 {
   if (!State.PendingWorldHopMapDef)
@@ -207,6 +235,8 @@ void hopDo(void)
   // keep map-owned replies alive until account actions have reconciled
   if (hasMapConfig() && mapConfig->BankVTable && mapConfig->BankVTable->HasPendingAccountAction())
     return;
+
+  if (!hopTryCommitCost()) return;
 
   // save last equipslots
   int i;

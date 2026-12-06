@@ -18,6 +18,7 @@ struct HopOnBeginMsg
 
 void hopLoadMapStats(char *mapFilename, char *mapName);
 void hopBegin(char *mapFilename, int difficulty, int cost, int delayMs);
+void hopBroadcastCancel(void);
 
 void hopTick(void);
 void hopDraw(void);

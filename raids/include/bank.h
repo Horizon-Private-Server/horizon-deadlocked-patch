@@ -660,7 +660,9 @@ typedef u64 (*BankAddXP_func)(u64 amt);
 typedef int (*BankGetLevel_func)(void);
 typedef u32 (*BankGetBolts_func)(void);
 typedef u32 (*BankAddBolts_func)(u32 amt);
-typedef u32 (*BankSubBolts_func)(u32 amt);
+typedef int (*BankSpendBolts_func)(u32 amount);
+typedef int (*BankReserveBolts_func)(u32 amount);
+typedef int (*BankReturnReservedBolts_func)(u32 amount);
 
 // classes
 typedef RaidsPlayerClassProgress_t *(*BankGetPlayerEquippedClass_func)(int playerId);
@@ -741,7 +743,6 @@ struct BankVTable
   BankGetLevel_func GetLevel;
   BankGetBolts_func GetBolts;
   BankAddBolts_func AddBolts;
-  BankSubBolts_func SubBolts;
   BankGetWeaponXP_func GetWeaponXP;
   BankAddWeaponXP_func AddWeaponXP;
   BankGetClassXP_func GetClassXP;
@@ -751,6 +752,11 @@ struct BankVTable
 
   // map unload must wait for account replies before saving
   BankHasPendingAccountAction_func HasPendingAccountAction;
+
+  // wallet transactions
+  BankSpendBolts_func SpendBolts;
+  BankReserveBolts_func ReserveBolts;
+  BankReturnReservedBolts_func ReturnReservedBolts;
 };
 
 #endif // RAIDS_BANK_H
