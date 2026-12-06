@@ -9,6 +9,7 @@
 // includes
 //--------------------------------------------------------------------------
 #include <libdl/game.h>
+#include <libdl/math.h>
 #include <libdl/player.h>
 #include <libdl/stdio.h>
 #include <libdl/string.h>
@@ -57,16 +58,16 @@ void raidsDzoStatsInit(void)
 void raidsDzoStatsKill(int playerId)
 {
   Player* local = playerGetFromSlot(0);
-  if (local && local->PlayerId == playerId && raidsDzoStats.Kills != (u32)-1)
-    ++raidsDzoStats.Kills;
+  if (local && local->PlayerId == playerId)
+    raidsDzoStats.Kills = safeAddU32(raidsDzoStats.Kills, 1);
 }
 
 //--------------------------------------------------------------------------
 void raidsDzoStatsDeath(int playerId)
 {
   Player* local = playerGetFromSlot(0);
-  if (local && local->PlayerId == playerId && raidsDzoStats.Deaths != (u32)-1)
-    ++raidsDzoStats.Deaths;
+  if (local && local->PlayerId == playerId)
+    raidsDzoStats.Deaths = safeAddU32(raidsDzoStats.Deaths, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -87,8 +88,7 @@ void raidsDzoStatsLoot(RaidsInventoryItem_t* item)
 
   raidsDzoStatsLootUids[raidsDzoStatsLootCursor] = item->Uid;
   raidsDzoStatsLootCursor = (raidsDzoStatsLootCursor + 1) % COUNT_OF(raidsDzoStatsLootUids);
-  if (raidsDzoStats.Loot[rarity] != (u32)-1)
-    ++raidsDzoStats.Loot[rarity];
+  raidsDzoStats.Loot[rarity] = safeAddU32(raidsDzoStats.Loot[rarity], 1);
 }
 
 //--------------------------------------------------------------------------
@@ -102,15 +102,23 @@ void raidsDzoStatsReward(int kind, u64 amount)
     case RAIDS_PROGRESSION_DREAD_POINTS:
       counter = &raidsDzoStats.DreadPoints;
       break;
-    case RAIDS_PROGRESSION_BOLTS:
-      counter = &raidsDzoStats.Bolts;
+    case RAIDS_PROGRESSION_BOLTS_EARNED:
+      counter = &raidsDzoStats.BoltsEarned;
       break;
+    case RAIDS_PROGRESSION_BOLTS_SPENT:
+      counter = &raidsDzoStats.BoltsSpent;
+      break;
+    case RAIDS_PROGRESSION_UPGRADE_SUCCESS:
+      raidsDzoStats.SuccessfulUpgrades = safeAddU32(raidsDzoStats.SuccessfulUpgrades, amount);
+      return;
+    case RAIDS_PROGRESSION_UPGRADE_FAILED:
+      raidsDzoStats.FailedUpgrades = safeAddU32(raidsDzoStats.FailedUpgrades, amount);
+      return;
     default:
       return;
   }
 
-  u64 remaining = (u64)-1 - *counter;
-  *counter += amount > remaining ? remaining : amount;
+  *counter = safeAddU64(*counter, amount);
 }
 
 //--------------------------------------------------------------------------

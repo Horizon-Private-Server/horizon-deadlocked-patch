@@ -31,12 +31,14 @@ enum DzoRaidsStatsFlags
 // structs
 //--------------------------------------------------------------------------
 // counters are per map except Contracts, which is the server's lifetime total
+// earnings, spending and upgrade outcomes count local activity without seeding account totals
 // times use game milliseconds and difficulty uses zero-based stars
 typedef struct DzoRaidsStats
 {
   u64 HeroXp;
   u64 DreadPoints;
-  u64 Bolts;
+  u64 BoltsEarned;
+  u64 BoltsSpent;
   u32 RunStart;
   u32 GameTime;
   u32 PlayerId;
@@ -47,25 +49,30 @@ typedef struct DzoRaidsStats
   u32 Deaths;
   u32 Loot[RAIDS_ITEM_RARITY_COUNT];
   u32 Contracts;
+  u32 SuccessfulUpgrades;
+  u32 FailedUpgrades;
 } DzoRaidsStats_t;
 
 //--------------------------------------------------------------------------
 // layout checks
 //--------------------------------------------------------------------------
-typedef char DzoRaidsStatsSizeCheck[sizeof(DzoRaidsStats_t) == 80 ? 1 : -1];
+typedef char DzoRaidsStatsSizeCheck[sizeof(DzoRaidsStats_t) == 96 ? 1 : -1];
 typedef char DzoRaidsStatsHeroXpOffsetCheck[offsetof(DzoRaidsStats_t, HeroXp) == 0 ? 1 : -1];
 typedef char DzoRaidsStatsDreadPointsOffsetCheck[offsetof(DzoRaidsStats_t, DreadPoints) == 8 ? 1 : -1];
-typedef char DzoRaidsStatsBoltsOffsetCheck[offsetof(DzoRaidsStats_t, Bolts) == 16 ? 1 : -1];
-typedef char DzoRaidsStatsRunStartOffsetCheck[offsetof(DzoRaidsStats_t, RunStart) == 24 ? 1 : -1];
-typedef char DzoRaidsStatsGameTimeOffsetCheck[offsetof(DzoRaidsStats_t, GameTime) == 28 ? 1 : -1];
-typedef char DzoRaidsStatsPlayerIdOffsetCheck[offsetof(DzoRaidsStats_t, PlayerId) == 32 ? 1 : -1];
-typedef char DzoRaidsStatsFlagsOffsetCheck[offsetof(DzoRaidsStats_t, Flags) == 36 ? 1 : -1];
-typedef char DzoRaidsStatsMissionTypeOffsetCheck[offsetof(DzoRaidsStats_t, MissionType) == 40 ? 1 : -1];
-typedef char DzoRaidsStatsDifficultyOffsetCheck[offsetof(DzoRaidsStats_t, Difficulty) == 44 ? 1 : -1];
-typedef char DzoRaidsStatsKillsOffsetCheck[offsetof(DzoRaidsStats_t, Kills) == 48 ? 1 : -1];
-typedef char DzoRaidsStatsDeathsOffsetCheck[offsetof(DzoRaidsStats_t, Deaths) == 52 ? 1 : -1];
-typedef char DzoRaidsStatsLootOffsetCheck[offsetof(DzoRaidsStats_t, Loot) == 56 ? 1 : -1];
-typedef char DzoRaidsStatsContractsOffsetCheck[offsetof(DzoRaidsStats_t, Contracts) == 76 ? 1 : -1];
+typedef char DzoRaidsStatsBoltsEarnedOffsetCheck[offsetof(DzoRaidsStats_t, BoltsEarned) == 16 ? 1 : -1];
+typedef char DzoRaidsStatsBoltsSpentOffsetCheck[offsetof(DzoRaidsStats_t, BoltsSpent) == 24 ? 1 : -1];
+typedef char DzoRaidsStatsRunStartOffsetCheck[offsetof(DzoRaidsStats_t, RunStart) == 32 ? 1 : -1];
+typedef char DzoRaidsStatsGameTimeOffsetCheck[offsetof(DzoRaidsStats_t, GameTime) == 36 ? 1 : -1];
+typedef char DzoRaidsStatsPlayerIdOffsetCheck[offsetof(DzoRaidsStats_t, PlayerId) == 40 ? 1 : -1];
+typedef char DzoRaidsStatsFlagsOffsetCheck[offsetof(DzoRaidsStats_t, Flags) == 44 ? 1 : -1];
+typedef char DzoRaidsStatsMissionTypeOffsetCheck[offsetof(DzoRaidsStats_t, MissionType) == 48 ? 1 : -1];
+typedef char DzoRaidsStatsDifficultyOffsetCheck[offsetof(DzoRaidsStats_t, Difficulty) == 52 ? 1 : -1];
+typedef char DzoRaidsStatsKillsOffsetCheck[offsetof(DzoRaidsStats_t, Kills) == 56 ? 1 : -1];
+typedef char DzoRaidsStatsDeathsOffsetCheck[offsetof(DzoRaidsStats_t, Deaths) == 60 ? 1 : -1];
+typedef char DzoRaidsStatsLootOffsetCheck[offsetof(DzoRaidsStats_t, Loot) == 64 ? 1 : -1];
+typedef char DzoRaidsStatsContractsOffsetCheck[offsetof(DzoRaidsStats_t, Contracts) == 84 ? 1 : -1];
+typedef char DzoRaidsStatsSuccessfulUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, SuccessfulUpgrades) == 88 ? 1 : -1];
+typedef char DzoRaidsStatsFailedUpgradesOffsetCheck[offsetof(DzoRaidsStats_t, FailedUpgrades) == 92 ? 1 : -1];
 
 //--------------------------------------------------------------------------
 // function declarations
