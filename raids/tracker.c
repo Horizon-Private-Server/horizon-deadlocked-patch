@@ -1,5 +1,6 @@
 #include <string.h>
 #include <libdl/stdio.h>
+#include <libdl/math.h>
 #include <libdl/game.h>
 #include <libdl/pad.h>
 #include <libdl/collision.h>
@@ -139,7 +140,7 @@ void trackerLogKill(int killedByPlayerId)
   Player *player = playerGetAll()[killedByPlayerId];
   if (player && player->IsLocal)
   {
-    TrackerState.Kills++;
+    TrackerState.Kills = safeAddU32(TrackerState.Kills, 1);
   }
 }
 
@@ -149,7 +150,7 @@ void trackerLogLootDrop(void)
   if (!TrackerState.Enabled)
     return;
 
-  TrackerState.LootDrops++;
+  TrackerState.LootDrops = safeAddU32(TrackerState.LootDrops, 1);
 }
 
 //--------------------------------------------------------------------------
@@ -166,11 +167,11 @@ void trackerUpdateAccountRewards(void)
   // count account gains from every source without counting spending as negative earnings
   if (TrackerState.Enabled && TrackerState.HasAccountSnapshot) {
     if (account->Bolts > TrackerState.LastBolts)
-      TrackerState.Bolts += account->Bolts - TrackerState.LastBolts;
+      TrackerState.Bolts = safeAddU64(TrackerState.Bolts, account->Bolts - TrackerState.LastBolts);
     if (account->Experience > TrackerState.LastPlayerXp)
-      TrackerState.PlayerXp += account->Experience - TrackerState.LastPlayerXp;
+      TrackerState.PlayerXp = safeAddU64(TrackerState.PlayerXp, account->Experience - TrackerState.LastPlayerXp);
     if (account->Dreadpoints > TrackerState.LastDreadpoints)
-      TrackerState.Dreadpoints += account->Dreadpoints - TrackerState.LastDreadpoints;
+      TrackerState.Dreadpoints = safeAddU64(TrackerState.Dreadpoints, account->Dreadpoints - TrackerState.LastDreadpoints);
   }
 
   TrackerState.LastBolts = account->Bolts;
@@ -198,7 +199,7 @@ void trackerUpdateClassXp(void)
       RaidsPlayerClassProgress_t playerClass = { .ClassType = i };
       int levels = bank->GetClassLevel(&playerClass, xp) - bank->GetClassLevel(&playerClass, TrackerState.LastClassXp[i]);
       if (levels > 0)
-        TrackerState.ClassLevels[i] += levels;
+        TrackerState.ClassLevels[i] = safeAddU32(TrackerState.ClassLevels[i], levels);
     }
     TrackerState.LastClassXp[i] = xp;
   }
@@ -216,7 +217,7 @@ void trackerUpdatePlayerLevel(void)
 
   int level = State.LocalPlayerState->State.Level;
   if (TrackerState.Enabled && TrackerState.HasPlayerLevelSnapshot && level > TrackerState.LastPlayerLevel)
-    TrackerState.PlayerLevels += level - TrackerState.LastPlayerLevel;
+    TrackerState.PlayerLevels = safeAddU32(TrackerState.PlayerLevels, level - TrackerState.LastPlayerLevel);
   TrackerState.LastPlayerLevel = level;
   TrackerState.HasPlayerLevelSnapshot = 1;
 }
@@ -239,7 +240,7 @@ void trackerUpdateWeaponXp(void)
     TrackerState.WeaponExperience += xp - TrackerState.LastWeaponExperience;
     int levels = getProficiencyFromXp(xp) - getProficiencyFromXp(TrackerState.LastWeaponExperience);
     if (levels > 0)
-      TrackerState.WeaponLevels += levels;
+      TrackerState.WeaponLevels = safeAddU32(TrackerState.WeaponLevels, levels);
   }
   TrackerState.LastWeaponExperience = xp;
   TrackerState.HasWeaponXpSnapshot = 1;

@@ -43,7 +43,7 @@ void raidsXpNotifyKill(u64 xp)
     raidsXpInit();
 
   // roll rapid kills into the same popup and restart its animation
-  raidsXpPopup.Xp += xp;
+  raidsXpPopup.Xp = safeAddU64(raidsXpPopup.Xp, xp);
   raidsXpPopup.LastKillTime = now;
   raidsXpPopup.Active = 1;
 }
