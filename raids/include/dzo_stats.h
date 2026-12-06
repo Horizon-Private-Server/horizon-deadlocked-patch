@@ -79,6 +79,7 @@ void raidsDzoStatsReward(int kind, u64 amount);
 void raidsDzoStatsContracts(u32 completed);
 // latch completion and deathless before the mission callback revives players
 void raidsDzoStatsComplete(void);
+// also posts total-clears ADDs (map and difficulty) and fastest-clear MIN (milliseconds) once per completed raid
 void raidsDzoStatsSend(void);
 
 #endif // RAIDS_DZO_STATS_H

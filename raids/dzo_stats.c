@@ -10,10 +10,12 @@
 //--------------------------------------------------------------------------
 #include <libdl/game.h>
 #include <libdl/player.h>
+#include <libdl/stdio.h>
 #include <libdl/string.h>
 #include <libdl/utils.h>
 
 #include "config.h"
+#include "common.h"
 #include "include/dzo_stats.h"
 #include "include/game.h"
 #include "include/interop.h"
@@ -36,6 +38,9 @@ extern int Initialized;
 DzoRaidsStats_t raidsDzoStats;
 u32 raidsDzoStatsLootUids[DZO_RAIDS_LOOT_HISTORY_COUNT];
 u32 raidsDzoStatsLootCursor;
+u8 raidsDzoFastestClearSent;
+u8 raidsDzoTotalClearsSent;
+u8 raidsDzoDifficultyClearsSent;
 
 //--------------------------------------------------------------------------
 void raidsDzoStatsInit(void)
@@ -43,6 +48,9 @@ void raidsDzoStatsInit(void)
   memset(&raidsDzoStats, 0, sizeof(raidsDzoStats));
   memset(raidsDzoStatsLootUids, 0, sizeof(raidsDzoStatsLootUids));
   raidsDzoStatsLootCursor = 0;
+  raidsDzoFastestClearSent = 0;
+  raidsDzoTotalClearsSent = 0;
+  raidsDzoDifficultyClearsSent = 0;
 }
 
 //--------------------------------------------------------------------------
@@ -127,6 +135,74 @@ void raidsDzoStatsComplete(void)
 }
 
 //--------------------------------------------------------------------------
+int raidsDzoStatsSendClearStat(const char* key, const char* displayName, enum DzoCustomStatType type, enum DzoCustomStatKind kind, s64 value)
+{
+  if (!(raidsDzoStats.Flags & DZO_RAIDS_COMPLETED)) return 0;
+  if (!missionIsBossRaid() || isOnHubWorld()) return 0;
+  if (!missionIsComplete()) return 0;
+  if (!State.CurrentMapDef) return 0;
+  if (raidsDzoStats.Difficulty >= RAIDS_DIFFICULTY_COUNT) return 0;
+
+  struct DzoCustomStatDefinition definition = {
+    .Scope = "Raids",
+    .MapFilename = State.CurrentMapDef->Filename,
+    .Key = key,
+    .DisplayName = displayName,
+    .MapDisplayName = State.CurrentMapDef->Name,
+  };
+
+  if (kind == DZO_CUSTOM_STAT_KIND_MILLISECONDS)
+    return dzoSendCustomStatMs(&definition, type, value);
+
+  return dzoSendCustomStatInt(&definition, type, value);
+}
+
+//--------------------------------------------------------------------------
+void raidsDzoStatsSendTotalClears(void)
+{
+  if (raidsDzoTotalClearsSent) return;
+
+  raidsDzoTotalClearsSent = raidsDzoStatsSendClearStat("total_clears", "Total Clears",
+    DZO_CUSTOM_STAT_TYPE_ADD, DZO_CUSTOM_STAT_KIND_INT, 1);
+}
+
+//--------------------------------------------------------------------------
+void raidsDzoStatsSendDifficultyClears(void)
+{
+  if (raidsDzoDifficultyClearsSent) return;
+
+  int stars = raidsDzoStats.Difficulty + 1;
+  char key[64];
+  char displayName[64];
+  snprintf(key, sizeof(key), "total_clears_%dstar", stars);
+  snprintf(displayName, sizeof(displayName), "Total %d-Star Clears", stars);
+
+  raidsDzoDifficultyClearsSent = raidsDzoStatsSendClearStat(key, displayName,
+    DZO_CUSTOM_STAT_TYPE_ADD, DZO_CUSTOM_STAT_KIND_INT, 1);
+}
+
+//--------------------------------------------------------------------------
+void raidsDzoStatsSendFastestClear(void)
+{
+  if (raidsDzoFastestClearSent) return;
+  if (State.MissionStartTime <= 0) return;
+
+  // use the latched completion time rather than time spent waiting to leave the map
+  s64 timeMs = (s64)State.MissionCompleteTime - State.MissionStartTime;
+  if (timeMs < 0) return;
+
+  int stars = raidsDzoStats.Difficulty + 1;
+  char key[64];
+  char displayName[64];
+  snprintf(key, sizeof(key), "fastest_clear_%dstar", stars);
+  snprintf(displayName, sizeof(displayName), "Fastest %d-Star Clear", stars);
+
+  // slower clears still supply a fresh attempt to cosmetic unlock rules
+  raidsDzoFastestClearSent = raidsDzoStatsSendClearStat(key, displayName,
+    DZO_CUSTOM_STAT_TYPE_MIN, DZO_CUSTOM_STAT_KIND_MILLISECONDS, timeMs);
+}
+
+//--------------------------------------------------------------------------
 void raidsDzoStatsSend(void)
 {
   Player* local = playerGetFromSlot(0);
@@ -150,4 +226,7 @@ void raidsDzoStatsSend(void)
     raidsDzoStats.Flags &= ~DZO_RAIDS_REWARDS_AVAILABLE;
 
   interop->SendCustomCommandToClient(CUSTOM_DZO_CMD_ID_RAIDS_STATS, sizeof(raidsDzoStats), &raidsDzoStats);
+  raidsDzoStatsSendTotalClears();
+  raidsDzoStatsSendDifficultyClears();
+  raidsDzoStatsSendFastestClear();
 }
