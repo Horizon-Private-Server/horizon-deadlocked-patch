@@ -116,8 +116,11 @@ void trackerDraw(void)
       const RaidsClassDef_t *def = classType >= 0 && classType < BANK_MAX_CLASSES ? bank->GetClassDefinition(classType) : NULL;
       if (def)
       {
+        RaidsPlayerClassProgress_t playerClass = { .ClassType = classType };
+        int level = bank->GetClassLevel(&playerClass, bank->GetClassXP(classType));
+        char* className = bank->GetClassName(classType, level);
         double dreadpointsPerMinute = dt > 0 ? (double)TrackerState.Dreadpoints * 60 / dt : 0;
-        snprintf(strBuf, sizeof(strBuf), "%s (+%dLVL) Dread Points: %'llu (%.0f /min)", def->Name, TrackerState.ClassLevels[classType], (unsigned long long)TrackerState.Dreadpoints, dreadpointsPerMinute);
+        snprintf(strBuf, sizeof(strBuf), "%s (+%dLVL) Dread Points: %'llu (%.0f /min)", className, TrackerState.ClassLevels[classType], (unsigned long long)TrackerState.Dreadpoints, dreadpointsPerMinute);
       }
     }
   }
