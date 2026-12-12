@@ -220,9 +220,9 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
   {
     enum MobDamageSource sourceId = getDamageSourceFromOClass(source->OClass);
     int weaponId = getWeaponIdFromDamageSource(sourceId);
-    if (sourceId > 0)
+    if (weaponId > 0)
     {
-      args.Knockback.Power = (u8)playerGetWeaponAlphaModCount(pDamager->GadgetBox, sourceId, ALPHA_MOD_IMPACT);
+      args.Knockback.Power = (u8)playerGetWeaponAlphaModCount(pDamager->GadgetBox, weaponId, ALPHA_MOD_IMPACT);
       args.Knockback.Ticks = PLAYER_KNOCKBACK_BASE_TICKS;
     }
 
