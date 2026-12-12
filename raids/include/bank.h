@@ -369,17 +369,13 @@ typedef char RaidsAccountTitlesOffsetCheck[offsetof(RaidsPlayerAccount_t, OwnedT
 typedef char RaidsAccountProgressOffsetCheck[offsetof(RaidsPlayerAccount_t, Experience) == 16 && offsetof(RaidsPlayerAccount_t, ClassXp) == 24 && offsetof(RaidsPlayerAccount_t, WeaponExperience) == 152 && offsetof(RaidsPlayerAccount_t, Dreadpoints) == 160 && offsetof(RaidsPlayerAccount_t, Bolts) == 168 && offsetof(RaidsPlayerAccount_t, EquippedClass) == 172 ? 1 : -1];
 
 // classes
-typedef struct RaidsPlayerClassSkill
-{
-  u8 SkillId;
-  u8 AppliedRank;
-} RaidsPlayerClassSkill_t;
-
 typedef struct RaidsPlayerClassProgress
 {
   int ClassType;
-  RaidsPlayerClassSkill_t Skills[BANK_MAX_CLASS_SKILLS];
+  u8 PurchasedCellsMask[RAIDS_CLASS_GRID_BYTES];
 } RaidsPlayerClassProgress_t;
+
+typedef char RaidsClassProgressLayoutCheck[sizeof(RaidsPlayerClassProgress_t) == 60 && offsetof(RaidsPlayerClassProgress_t, PurchasedCellsMask) == 4 ? 1 : -1];
 
 struct RaidsGetEquippedClassRequest
 {
@@ -400,8 +396,17 @@ struct RaidsGetClassesRequest
 struct RaidsClassSkillRequest
 {
   int ClassType;
-  int SkillId;
+  int CellIndex;
 };
+
+typedef char RaidsClassSkillRequestLayoutCheck[sizeof(struct RaidsClassSkillRequest) == 8 && offsetof(struct RaidsClassSkillRequest, CellIndex) == 4 ? 1 : -1];
+
+struct RaidsResetClassSkillsRequest
+{
+  int ClassType;
+};
+
+typedef char RaidsResetClassSkillsRequestLayoutCheck[sizeof(struct RaidsResetClassSkillsRequest) == 4 ? 1 : -1];
 
 struct RaidsBankSetPlayerEquippedClassMsg
 {
@@ -675,7 +680,7 @@ typedef int (*BankAddPlayerTemporaryClassSkillPoints_func)(int playerId, enum Ra
 typedef void (*BankResetPlayerTemporaryClassSkillPoints_func)(int playerId);
 typedef void (*BankRequestEquippedClassProgressFromServer_func)(void);
 typedef void (*BankRequestAllClassProgressFromServer_func)(void);
-typedef int (*BankSpendClassSkillPoint_func)(enum RaidsClassSkillId skillId);
+typedef int (*BankSpendClassSkillPoint_func)(int cellIndex);
 typedef int (*BankResetClassSkills_func)(void);
 typedef int (*BankGetHasEquippedClassProgress_func)(void);
 typedef int (*BankHasPendingEquippedClassProgressRequest_func)(void);
