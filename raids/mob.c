@@ -27,6 +27,22 @@
 #define MOB_KILL_SHARE_RADIUS (50.0f)
 #define MOB_MAX_REWARD (0xFFFFFFFFu)
 
+//--------------------------------------------------------------------------
+// locals
+//--------------------------------------------------------------------------
+
+static const u16 mobSlagDurationTicks[RAIDS_ITEM_RARITY_COUNT] = {
+  [RAIDS_ITEM_RARITY_COMMON] = (TPS * 3),
+  [RAIDS_ITEM_RARITY_UNCOMMON] = (TPS * 5),
+  [RAIDS_ITEM_RARITY_RARE] = (TPS * 7),
+  [RAIDS_ITEM_RARITY_LEGENDARY] = (TPS * 9),
+  [RAIDS_ITEM_RARITY_MYTHIC] = (TPS * 12),
+};
+
+//--------------------------------------------------------------------------
+// globals
+//--------------------------------------------------------------------------
+
 int mobInMobMove = 0;
 Moby *mobFirstInList = 0;
 Moby *mobLastInList = 0;
@@ -49,6 +65,7 @@ extern struct RaidsState State;
 GuberEvent *mobCreateEvent(Moby *moby, u32 eventType);
 int spawnGetRandomPoint(VECTOR out, struct MobSpawnParams *mob);
 void playerRewardXp(int playerId, int weaponId, int xp);
+float mobGetSlagDamage(Moby* moby, float damage, u32 damageFlags);
 
 //--------------------------------------------------------------------------
 int mobAmIOwner(Moby *moby)
@@ -238,8 +255,11 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
     {
       float critProbability = 0;
       RaidsInventoryItem_t *item = mapConfig->BankVTable->GetEquippedWeaponFromGadgetBox(pDamager->GadgetBox, weaponId);
-      if (item)
+      if (item) {
         critProbability = item->WeaponData.CritChance / 255.0;
+        if (item->WeaponData.ModType == RAIDS_WEAPON_MOD_SLAG)
+          damageFlags |= RAIDS_DAMAGE_FLAG_SLAG;
+      }
 
       struct RaidsPlayerDamageContext context = {
         .Attacker = pDamager,
@@ -279,7 +299,7 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
   {
     args.SourceUID = guberGetUID(sourcePlayer);
     args.SourceOClass = source->OClass;
-    args.DamageQuarters = raidsDamageToQuarters(amount);
+    args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(moby, amount, damageFlags));
     args.DamageFlags = damageFlags;
     guberEventWrite(guberEvent, &args, sizeof(struct MobDamageEventArgs));
   }
@@ -659,6 +679,7 @@ void mobUpdate(Moby *moby)
     decTimerU16(&pvars->MobVars.LocalPlayerDamageHitInvTimer[i]);
   u16 acidEffectActiveTicks = decTimerU16(&pvars->MobVars.AcidEffectActiveTicks);
   decTimerU16(&pvars->MobVars.FreezeEffectActiveTicks);
+  decTimerU16(&pvars->MobVars.SlagEffectActiveTicks);
   pvars->TicksSinceLastStateUpdate += 1;
 
   // validate owner
@@ -1342,6 +1363,14 @@ int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
   pvars->TargetVars.hitPoints = newHp;
 #endif
 
+  if ((args.DamageFlags & RAIDS_DAMAGE_FLAG_SLAG) && damager && hitByWeaponId > 0) {
+    int slagRarity = mapConfig->BankVTable->GetEquippedWeaponModRarity(damager->PlayerId, hitByWeaponId, RAIDS_WEAPON_MOD_SLAG);
+    if (slagRarity >= RAIDS_ITEM_RARITY_COMMON && slagRarity < RAIDS_ITEM_RARITY_COUNT) {
+      // weaker hits must not shorten an active coating
+      pvars->MobVars.SlagEffectActiveTicks = MAX(mobSlagDurationTicks[slagRarity], pvars->MobVars.SlagEffectActiveTicks);
+    }
+  }
+
   // handle omega mod
   if ((args.DamageFlags & 0x80))
   {
@@ -1794,6 +1823,16 @@ void mobNuke(int killedByPlayerId)
 }
 
 //--------------------------------------------------------------------------
+float mobGetSlagDamage(Moby* moby, float damage, u32 damageFlags)
+{
+  struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
+  if (!pvars || !pvars->MobVars.SlagEffectActiveTicks) return damage;
+
+  return damage * ((damageFlags & RAIDS_DAMAGE_FLAG_SLAG)
+    ? MOB_POSTFX_SLAG_DMG_MULT : MOB_POSTFX_SLAG_NON_SLAG_DMG_MULT);
+}
+
+//--------------------------------------------------------------------------
 void mobReactToExplosionAt(int byPlayerId, VECTOR position, float damage, float radius)
 {
   int i;
@@ -1830,7 +1869,7 @@ void mobReactToExplosionAt(int byPlayerId, VECTOR position, float damage, float 
         {
           args.SourceUID = playerUid;
           args.SourceOClass = 0;
-          args.DamageQuarters = damage * 4;
+          args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(m, damage, 0));
           args.DamageFlags = 0;
           args.Knockback.Angle = (short)(angle * 1000);
           args.Knockback.Ticks = 10;

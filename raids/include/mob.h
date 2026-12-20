@@ -251,6 +251,7 @@ struct MobVars
   u16 TimeTargetOutOfSightTicks;
   u16 AcidEffectActiveTicks;
   u16 FreezeEffectActiveTicks;
+  u16 SlagEffectActiveTicks;
   u16 LocalPlayerDamageHitInvTimer[GAME_MAX_LOCALS];
   u16 HitSoundCooldownTicks;
   u16 IdleTicks;
@@ -279,7 +280,7 @@ struct MobVars
   u8 DestroyPending;
 };
 
-// npc pvars embed this layout; pending flags use existing tail padding
+// npc pvars embed this layout; timers and pending flags fit within 400 bytes
 typedef char MobVarsSizeCheck[sizeof(struct MobVars) == 400 ? 1 : -1];
 
 // warning: multiple differing types with the same name, only one recovered
