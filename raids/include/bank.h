@@ -395,10 +395,12 @@ struct RaidsGetClassesRequest
 struct RaidsClassSkillRequest
 {
   int ClassType;
-  int CellIndex;
+  u16 CellIndex;
+  u8 Purchased;
+  u8 Reserved;
 };
 
-typedef char RaidsClassSkillRequestLayoutCheck[sizeof(struct RaidsClassSkillRequest) == 8 && offsetof(struct RaidsClassSkillRequest, CellIndex) == 4 ? 1 : -1];
+typedef char RaidsClassSkillRequestLayoutCheck[sizeof(struct RaidsClassSkillRequest) == 8 && offsetof(struct RaidsClassSkillRequest, CellIndex) == 4 && offsetof(struct RaidsClassSkillRequest, Purchased) == 6 ? 1 : -1];
 
 struct RaidsResetClassSkillsRequest
 {
