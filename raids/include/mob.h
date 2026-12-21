@@ -8,12 +8,8 @@
 #include <libdl/time.h>
 #include <libdl/player.h>
 #include <libdl/sound.h>
-#include "zombie.h"
-//#include "executioner.h"
-//#include "reactor.h"
-//#include "tremor.h"
-#include "swarmer.h"
-//#include "reaper.h"
+
+#include "damage.h"
 #include "game.h"
 
 // shared with map code; removal reasons use the existing destroy event payload
@@ -47,8 +43,6 @@ enum MobUnreliableMsgId
 };
 
 struct MobCreateArgs;
-struct MobDamageEventArgs;
-struct MobLocalDamageEventArgs;
 struct MobSpawnEventArgs;
 struct MobStateUpdateEventArgs;
 
@@ -163,14 +157,6 @@ struct MobSpawnParams
   int SpriteTexId;
   int BossTexUid;
   char Name[32];
-};
-
-struct Knockback
-{
-  short Angle;
-  u8 Power;
-  u8 Ticks;
-  char Force;
 };
 
 struct MobMoveVars
@@ -347,24 +333,6 @@ struct MobPVar
   int TicksSinceLastStateUpdate;
   int HasRemotePosDelta;
   VECTOR LastRemotePosDelta;
-};
-
-struct MobDamageEventArgs
-{
-  struct Knockback Knockback;
-  int SourceUID;
-  u32 DamageFlags;
-  u32 DamageQuarters;
-  u16 SourceOClass;
-};
-
-struct MobLocalDamageEventArgs
-{
-  float Damage;
-  u32 DamageFlags;
-  Moby *Damager;
-  Player *PlayerDamager;
-  MobyColDamage* Collision;
 };
 
 struct MobActionUpdateEventArgs

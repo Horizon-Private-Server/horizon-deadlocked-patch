@@ -1,4 +1,5 @@
 #include "include/utils.h"
+#include "include/damage.h"
 #include "include/mob.h"
 #include "include/game.h"
 #include "common.h"

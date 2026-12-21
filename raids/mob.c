@@ -65,7 +65,7 @@ extern struct RaidsState State;
 GuberEvent *mobCreateEvent(Moby *moby, u32 eventType);
 int spawnGetRandomPoint(VECTOR out, struct MobSpawnParams *mob);
 void playerRewardXp(int playerId, int weaponId, int xp);
-float mobGetSlagDamage(Moby* moby, float damage, u32 damageFlags);
+float mobGetSlagDamage(Moby* moby, float damage, struct RaidsDamageFlags customFlags);
 
 //--------------------------------------------------------------------------
 int mobAmIOwner(Moby *moby)
@@ -225,7 +225,7 @@ void mobSendOwnerUpdate(Moby *moby, char owner)
 }
 
 //--------------------------------------------------------------------------
-void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amount, int damageFlags)
+void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amount, u32 damageFlags, struct RaidsDamageFlags customFlags)
 {
   VECTOR delta;
   struct MobDamageEventArgs args;
@@ -256,7 +256,7 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
       if (item) {
         critProbability = item->WeaponData.CritChance / 255.0;
         if (item->WeaponData.ModType == RAIDS_WEAPON_MOD_SLAG)
-          damageFlags |= RAIDS_DAMAGE_FLAG_SLAG;
+          customFlags.Slag = 1;
       }
 
       struct RaidsPlayerDamageContext context = {
@@ -268,11 +268,14 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
         .Damage = amount,
         .CritChance = critProbability,
         .CritMultiplier = 3,
-        .DamageFlags = damageFlags
+        .DamageFlags = damageFlags,
+        .CustomFlags = customFlags,
       };
+      
       raidsFinalizePlayerDamage(&context);
       amount = context.Damage;
       damageFlags = context.DamageFlags;
+      customFlags = context.CustomFlags;
     }
   }
 
@@ -284,7 +287,7 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
   args.Knockback.Force = 0;
 
   // full knockback
-  if (damageFlags & RAIDS_DAMAGE_FLAG_FORCE_KNOCKBACK)
+  if (customFlags.ForceKnockback)
   {
     args.Knockback.Ticks = 5;
     args.Knockback.Power = 10;
@@ -297,8 +300,10 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
   {
     args.SourceUID = guberGetUID(sourcePlayer);
     args.SourceOClass = source->OClass;
-    args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(moby, amount, damageFlags));
+    args.ActionId = ((struct MobPVar*)moby->PVar)->MobVars.ActionId;
+    args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(moby, amount, customFlags));
     args.DamageFlags = damageFlags;
+    args.CustomFlags = customFlags;
     guberEventWrite(guberEvent, &args, sizeof(struct MobDamageEventArgs));
   }
 }
@@ -846,11 +851,11 @@ void mobUpdate(Moby *moby)
       {
         if (e.PlayerDamager && playerIsLocal(e.PlayerDamager))
         {
-          mobSendDamageEvent(moby, e.PlayerDamager->PlayerMoby, e.Damager, e.Damage, e.DamageFlags);
+          mobSendDamageEvent(moby, e.PlayerDamager->PlayerMoby, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
         }
         else if (!e.PlayerDamager && isOwner)
         {
-          mobSendDamageEvent(moby, e.Damager, e.Damager, e.Damage, e.DamageFlags);
+          mobSendDamageEvent(moby, e.Damager, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
         }
       }
     }
@@ -1308,6 +1313,15 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
 }
 
 //--------------------------------------------------------------------------
+int mobGetDamageBubbleTeam(struct RaidsDamageFlags customFlags)
+{
+  if (customFlags.ReducedDamage) return TEAM_GREEN;
+  if (customFlags.SuperCritical) return TEAM_RED;
+  if (customFlags.Critical) return TEAM_ORANGE;
+  return TEAM_YELLOW;
+}
+
+//--------------------------------------------------------------------------
 int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
 {
   struct MobDamageEventArgs args;
@@ -1361,7 +1375,7 @@ int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
   pvars->TargetVars.hitPoints = newHp;
 #endif
 
-  if ((args.DamageFlags & RAIDS_DAMAGE_FLAG_SLAG) && damager && hitByWeaponId > 0) {
+  if (args.CustomFlags.Slag && damager && hitByWeaponId > 0) {
     int slagRarity = mapConfig->BankVTable->GetEquippedWeaponModRarity(damager->PlayerId, hitByWeaponId, RAIDS_WEAPON_MOD_SLAG);
     if (slagRarity >= RAIDS_ITEM_RARITY_COMMON && slagRarity < RAIDS_ITEM_RARITY_COUNT) {
       // weaker hits must not shorten an active coating
@@ -1400,11 +1414,9 @@ int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
     int isLocal = 0;
     if (damager)
       isLocal = damager->IsLocal;
-    int isCrit = args.DamageFlags & RAIDS_DAMAGE_FLAG_CRITICAL;
-    int isSuperCrit = args.DamageFlags & RAIDS_DAMAGE_FLAG_SUPER_CRITICAL;
-    int team = isSuperCrit ? TEAM_RED
-               : isCrit    ? TEAM_ORANGE
-                           : TEAM_YELLOW;
+    int isCrit = args.CustomFlags.Critical;
+    int isSuperCrit = args.CustomFlags.SuperCritical;
+    int team = mobGetDamageBubbleTeam(args.CustomFlags);
     float popScale = isSuperCrit ? RAIDS_DAMAGE_BUBBLE_SUPER_CRIT_POP_SCALE
                      : isCrit    ? RAIDS_DAMAGE_BUBBLE_CRIT_POP_SCALE
                                  : 0;
@@ -1821,12 +1833,12 @@ void mobNuke(int killedByPlayerId)
 }
 
 //--------------------------------------------------------------------------
-float mobGetSlagDamage(Moby* moby, float damage, u32 damageFlags)
+float mobGetSlagDamage(Moby* moby, float damage, struct RaidsDamageFlags customFlags)
 {
   struct MobPVar* pvars = (struct MobPVar*)moby->PVar;
   if (!pvars || !pvars->MobVars.SlagEffectActiveTicks) return damage;
 
-  return damage * ((damageFlags & RAIDS_DAMAGE_FLAG_SLAG)
+  return damage * (customFlags.Slag
     ? MOB_POSTFX_SLAG_DMG_MULT : MOB_POSTFX_SLAG_NON_SLAG_DMG_MULT);
 }
 
@@ -1835,7 +1847,7 @@ void mobReactToExplosionAt(int byPlayerId, VECTOR position, float damage, float 
 {
   int i;
   VECTOR delta;
-  struct MobDamageEventArgs args;
+  struct MobDamageEventArgs args = {0};
   float sqrRadius = radius * radius;
   Player **players = playerGetAll();
   u32 playerUid = 0;
@@ -1867,7 +1879,7 @@ void mobReactToExplosionAt(int byPlayerId, VECTOR position, float damage, float 
         {
           args.SourceUID = playerUid;
           args.SourceOClass = 0;
-          args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(m, damage, 0));
+          args.DamageQuarters = raidsDamageToQuarters(mobGetSlagDamage(m, damage, args.CustomFlags));
           args.DamageFlags = 0;
           args.Knockback.Angle = (short)(angle * 1000);
           args.Knockback.Ticks = 10;

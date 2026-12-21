@@ -33,8 +33,6 @@ void playEquipRejectSound(Player *player);
 void playEquipSound(Player *player);
 void playUpgradeSound(Player *player);
 void playPaidSound(Player *player);
-enum MobDamageSource getDamageSourceFromOClass(short oclass);
-enum WEAPON_IDS getWeaponIdFromDamageSource(enum MobDamageSource source);
 u8 decTimerU8(u8 *timeValue);
 u16 decTimerU16(u16 *timeValue);
 u32 decTimerU32(u32 *timeValue);

@@ -77,9 +77,9 @@ void raidsOnPlayerRevived(Player *player)
 }
 
 //--------------------------------------------------------------------------
-void raidsProcessPlayerDamage(Moby *target, Moby *source, float *damage, u32 *damageFlags)
+void raidsProcessPlayerDamage(Moby *target, Moby *source, float *damage, u32 *damageFlags, struct RaidsDamageFlags *customFlags)
 {
-  if (!target || !source || !damage || !damageFlags || !hasMapConfig())
+  if (!target || !source || !damage || !damageFlags || !customFlags || !hasMapConfig())
     return;
   Player *player = guberMobyGetPlayerDamager(source);
   if (!playerIsValid(player) || !player->IsLocal || player->PlayerId < 0 || player->PlayerId >= GAME_MAX_PLAYERS)
@@ -93,13 +93,15 @@ void raidsProcessPlayerDamage(Moby *target, Moby *source, float *damage, u32 *da
 
   // Match mob hits: native damage, Hero level, holoshield quad, then crit/skills.
   float amount = *damage;
+
   // wrench already has its own hero level damage bonus
   if (weaponId != WEAPON_ID_WRENCH)
     amount *= 1 + PLAYER_LEVEL_DAMAGE_FACTOR * State.PlayerStates[player->PlayerId].State.Level;
+
+  // holoshield damage doesn't natively receive quad damage boost
   if (sourceId == MOB_DAMAGE_SOURCE_HOLOSHIELD)
-  {
     amount *= player->DamageMultiplier;
-  }
+
   struct RaidsPlayerDamageContext context = {
     .Attacker = player,
     .Source = source,
@@ -109,11 +111,14 @@ void raidsProcessPlayerDamage(Moby *target, Moby *source, float *damage, u32 *da
     .Damage = amount,
     .CritChance = item ? item->WeaponData.CritChance / 255.0f : 0,
     .CritMultiplier = 3,
-    .DamageFlags = *damageFlags
+    .DamageFlags = *damageFlags,
+    .CustomFlags = *customFlags,
   };
+
   raidsFinalizePlayerDamage(&context);
   *damage = context.Damage;
   *damageFlags = context.DamageFlags;
+  *customFlags = context.CustomFlags;
 }
 
 //--------------------------------------------------------------------------
@@ -130,7 +135,7 @@ void raidsFinalizePlayerDamage(struct RaidsPlayerDamageContext *context)
   if (context->CritChance > 1)
     context->CritChance = 1;
 
-  context->IsCritical = rollChance(context->CritChance);
+  context->CustomFlags.Critical = rollChance(context->CritChance);
 
   if (mapConfig->Functions.ModifyPlayerCritDamageFunc)
     mapConfig->Functions.ModifyPlayerCritDamageFunc(context);
@@ -138,11 +143,8 @@ void raidsFinalizePlayerDamage(struct RaidsPlayerDamageContext *context)
   if (!(context->CritMultiplier >= 0 && context->CritMultiplier <= FLT_MAX))
     context->CritMultiplier = 3;
 
-  if (context->IsCritical)
-  {
+  if (context->CustomFlags.Critical)
     context->Damage *= context->CritMultiplier;
-    context->DamageFlags |= RAIDS_DAMAGE_FLAG_CRITICAL;
-  }
   if (mapConfig->Functions.FinalizePlayerDamageFunc)
     mapConfig->Functions.FinalizePlayerDamageFunc(context);
 
