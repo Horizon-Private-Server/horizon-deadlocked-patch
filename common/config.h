@@ -15,7 +15,7 @@
 #define DZO_MAPLOADER_WAD_BUFFER ((void *)0x02100000)
 
 #define CMODE_SURVIVAL_VERSION (13)
-#define CMODE_RAIDS_VERSION (18)
+#define CMODE_RAIDS_VERSION (19)
 
 struct CustomMapDef;
 
