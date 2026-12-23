@@ -145,6 +145,32 @@ void mobSpawnCorn(Moby *moby, int bangle)
 }
 
 //--------------------------------------------------------------------------
+int mobGetDamageBubbleTeam(struct RaidsDamageFlags customFlags)
+{
+  if (customFlags.ReducedDamage) return TEAM_GREEN;
+  if (customFlags.SuperCritical) return TEAM_RED;
+  if (customFlags.Critical) return TEAM_ORANGE;
+  return TEAM_YELLOW;
+}
+
+//--------------------------------------------------------------------------
+int mobGetLostArmorBangle(short armorStart, short armorEnd)
+{
+  return (u16)armorStart & ~(u16)armorEnd;
+}
+
+//--------------------------------------------------------------------------
+void mobUpdateArmorAfterDamage(Moby* moby, int armorStart)
+{
+  struct MobPVar* pvars = moby->PVar;
+  if (!pvars->VTable || !pvars->VTable->GetArmor) return;
+  u16 armorNew = pvars->VTable->GetArmor(moby);
+  int droppedBangles = mobGetLostArmorBangle(armorStart, armorNew);
+  if (droppedBangles) mobSpawnCorn(moby, droppedBangles);
+  moby->Bangles = armorNew;
+}
+
+//--------------------------------------------------------------------------
 void mobSendStateUpdate(Moby *moby)
 {
   struct MobStateUpdateEventArgs args;
@@ -227,13 +253,16 @@ void mobSendOwnerUpdate(Moby *moby, char owner)
 //--------------------------------------------------------------------------
 void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amount, u32 damageFlags, struct RaidsDamageFlags customFlags)
 {
+  if (!(amount > 0) && !customFlags.WeakPointHit) return;
+
   VECTOR delta;
   struct MobDamageEventArgs args;
   memset(&args, 0, sizeof(args));
 
   // determine knockback
   Player *pDamager = playerGetFromUID(guberGetUID(sourcePlayer));
-  if (pDamager)
+  // counter-only hits must not run crit, weapon or class damage modifiers
+  if (pDamager && amount > 0)
   {
     enum MobDamageSource sourceId = getDamageSourceFromOClass(source->OClass);
     int weaponId = getWeaponIdFromDamageSource(sourceId);
@@ -305,6 +334,36 @@ void mobSendDamageEvent(Moby *moby, Moby *sourcePlayer, Moby *source, float amou
     args.DamageFlags = damageFlags;
     args.CustomFlags = customFlags;
     guberEventWrite(guberEvent, &args, sizeof(struct MobDamageEventArgs));
+  }
+}
+
+//--------------------------------------------------------------------------
+void mobHandleLocalDamage(Moby* moby, MobyColDamage* collision, float damage, u32 damageFlags, int isOwner)
+{
+  if (!collision || !collision->Damager) return;
+  struct MobPVar* pvars = moby->PVar;
+  Player* damager = guberMobyGetPlayerDamager(collision->Damager);
+
+  // wrench already has its own hero level damage bonus
+  if (damager && getDamageSourceFromOClass(collision->Damager->OClass) != MOB_DAMAGE_SOURCE_WRENCH)
+    damage *= 1 + (PLAYER_LEVEL_DAMAGE_FACTOR * State.PlayerStates[damager->PlayerId].State.Level);
+
+  // let the target validate weak points even when native processing suppressed hp damage
+  struct MobLocalDamageEventArgs e = {
+    .Damage = maxf(0, damage),
+    .DamageFlags = damageFlags,
+    .Damager = collision->Damager,
+    .PlayerDamager = damager,
+    .Collision = collision
+  };
+  if (pvars->VTable && !pvars->VTable->OnLocalDamage(moby, &e)) return;
+  if (!(e.Damage > 0) && !e.CustomFlags.WeakPointHit) return;
+
+  // players register their own hits; the mob owner registers non-player hits
+  if (e.PlayerDamager && playerIsLocal(e.PlayerDamager)) {
+    mobSendDamageEvent(moby, e.PlayerDamager->PlayerMoby, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
+  } else if (!e.PlayerDamager && isOwner) {
+    mobSendDamageEvent(moby, e.Damager, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
   }
 }
 
@@ -552,9 +611,21 @@ void mobSetAction(Moby *moby, int action)
 }
 
 //--------------------------------------------------------------------------
-int mobGetLostArmorBangle(short armorStart, short armorEnd)
+void mobUpdatePreferredAction(Moby* moby)
 {
-  return (u16)armorStart & ~(u16)armorEnd;
+  struct MobPVar* pvars = moby->PVar;
+
+  // preserve the selected action through its reaction delay, even if readiness expires
+  // forced transitions can still interrupt it by clearing NextAction
+  if (pvars->MobVars.NextAction >= 0) return;
+  if (!pvars->VTable || !pvars->VTable->GetPreferredAction) return;
+
+  int delayTicks = 0;
+  int action = pvars->VTable->GetPreferredAction(moby, &delayTicks);
+  if (action < 0 || action == pvars->MobVars.Action) return;
+
+  pvars->MobVars.NextAction = action;
+  pvars->MobVars.NextActionDelayTicks = delayTicks;
 }
 
 //--------------------------------------------------------------------------
@@ -773,13 +844,7 @@ void mobUpdate(Moby *moby)
     //
     if (nextCheckActionDelayTicks == 0 && pvars->VTable && pvars->VTable->GetPreferredAction)
     {
-      int delayTicks = 0;
-      int nextAction = pvars->VTable->GetPreferredAction(moby, &delayTicks);
-      if (nextAction >= 0 && nextAction != pvars->MobVars.NextAction && nextAction != pvars->MobVars.Action)
-      {
-        pvars->MobVars.NextAction = nextAction;
-        pvars->MobVars.NextActionDelayTicks = delayTicks;
-      }
+      mobUpdatePreferredAction(moby);
 
       // get new target
       if (isOwner && scoutCooldownTicks == 0 && pvars->VTable->GetNextTarget)
@@ -821,44 +886,7 @@ void mobUpdate(Moby *moby)
 
   if (colDamage && colDamage->Damager)
   {
-    if (damage > 0)
-    {
-      Player *damager = guberMobyGetPlayerDamager(colDamage->Damager);
-      if (damager)
-      {
-        // wrench already has its own hero level damage bonus
-        if (getDamageSourceFromOClass(colDamage->Damager->OClass) != MOB_DAMAGE_SOURCE_WRENCH)
-          damage *= 1 + (PLAYER_LEVEL_DAMAGE_FACTOR * State.PlayerStates[damager->PlayerId].State.Level);
-
-        // deal extra damage after being hit
-        // if (damager->timers.postHitInvinc > 0) {
-        //   damage *= 2;
-        // }
-      }
-
-      // give mob final say before damage is applied
-      // we also want the local players to register their own damage
-      // or if damage came from non-player, have mob owner register damage
-      struct MobLocalDamageEventArgs e = {
-        .Damage = damage,
-        .DamageFlags = damageFlags,
-        .Damager = colDamage->Damager,
-        .PlayerDamager = damager,
-        .Collision = colDamage
-      };
-
-      if (!pvars->VTable || pvars->VTable->OnLocalDamage(moby, &e))
-      {
-        if (e.PlayerDamager && playerIsLocal(e.PlayerDamager))
-        {
-          mobSendDamageEvent(moby, e.PlayerDamager->PlayerMoby, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
-        }
-        else if (!e.PlayerDamager && isOwner)
-        {
-          mobSendDamageEvent(moby, e.Damager, e.Damager, e.Damage, e.DamageFlags, e.CustomFlags);
-        }
-      }
-    }
+    mobHandleLocalDamage(moby, colDamage, damage, damageFlags, isOwner);
 
     //
     moby->CollDamage = -1;
@@ -1313,15 +1341,6 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
 }
 
 //--------------------------------------------------------------------------
-int mobGetDamageBubbleTeam(struct RaidsDamageFlags customFlags)
-{
-  if (customFlags.ReducedDamage) return TEAM_GREEN;
-  if (customFlags.SuperCritical) return TEAM_RED;
-  if (customFlags.Critical) return TEAM_ORANGE;
-  return TEAM_YELLOW;
-}
-
-//--------------------------------------------------------------------------
 int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
 {
   struct MobDamageEventArgs args;
@@ -1337,17 +1356,26 @@ int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
 
   // read event
   guberEventRead(event, &args, sizeof(struct MobDamageEventArgs));
-  if (!args.DamageQuarters) return 0;
+  int weakPointOnly = !args.DamageQuarters && args.CustomFlags.WeakPointHit;
+  if (!args.DamageQuarters && !weakPointOnly) return 0;
 
 #if MOB_INVINCIBLE
-  pvars->MobVars.Config.MaxHealth = (args.DamageQuarters / 4.0) + 1;
-  pvars->MobVars.Config.Health = pvars->MobVars.Config.MaxHealth;
-  pvars->MobVars.Health = pvars->MobVars.Config.MaxHealth;
+  if (!weakPointOnly) {
+    pvars->MobVars.Config.MaxHealth = (args.DamageQuarters / 4.0) + 1;
+    pvars->MobVars.Config.Health = pvars->MobVars.Config.MaxHealth;
+    pvars->MobVars.Health = pvars->MobVars.Config.MaxHealth;
+  }
 #endif
 
   // pass to mob handler
   if (pvars->VTable && pvars->VTable->OnDamage)
     pvars->VTable->OnDamage(moby, &args);
+
+  // weak point counters can change armor without dealing hp damage or granting combat rewards
+  if (weakPointOnly) {
+    mobUpdateArmorAfterDamage(moby, armorStart);
+    return 0;
+  }
 
   // rejected hits must not trigger map callbacks, effects, or combat rewards
   if (!args.DamageQuarters) return 0;
@@ -1427,14 +1455,7 @@ int mobHandleEvent_Damage(Moby *moby, GuberEvent *event)
   raidsMobAfterDamage(moby, &args, appliedDamage);
 
   // drop armor bangles
-  if (pvars->VTable && pvars->VTable->GetArmor)
-  {
-    u16 armorNew = pvars->VTable->GetArmor(moby);
-    int droppedBangles = mobGetLostArmorBangle(armorStart, armorNew);
-    if (droppedBangles)
-      mobSpawnCorn(moby, droppedBangles);
-    moby->Bangles = armorNew;
-  }
+  mobUpdateArmorAfterDamage(moby, armorStart);
 
   return 0;
 }
