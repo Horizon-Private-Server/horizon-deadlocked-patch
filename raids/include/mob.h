@@ -146,6 +146,8 @@ struct MobSpawnParams
   int RenderCost;
   float Scale;
   int OClass;
+  float AmmoDropChance;
+  float LootDropChance;
   struct MobConfig Config;
   char BlipType;
   char BlipTeam;

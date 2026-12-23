@@ -1288,6 +1288,9 @@ int mobHandleEvent_Destroy(Moby *moby, GuberEvent *event)
     // spawn loot chance
     RaidsPlayerBank_t* lootBank = mapConfig->BankVTable->GetLocalBank();
     float lootChance = GAME_DEFAULT_LOOT_DROP_CHANCE;
+    int spawnParamsIdx = pvars->MobVars.SpawnParamsIdx;
+    if (mapConfig->MobSpawnParams && spawnParamsIdx >= 0 && spawnParamsIdx < mapConfig->MobSpawnParamsCount)
+      lootChance = mapConfig->MobSpawnParams[spawnParamsIdx].LootDropChance;
     if (lootBank && lootBank->Consumables.RemainingMs[RAIDS_CONSUMABLE_SALVAGERS_SIGNAL] > 0) lootChance *= 2;
     if (rollChance(minf(1, lootChance)))
     {
