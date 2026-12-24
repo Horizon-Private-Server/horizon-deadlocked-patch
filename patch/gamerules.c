@@ -2317,6 +2317,12 @@ void grGameStart(void)
   // Apply weather
   // cheatsApplyWeather(WeatherOverrideId);
 
+  // Christmas weather
+  char month = PATCH_INTEROP->Month;
+  char day = PATCH_INTEROP->Day;
+  if (month == 12 & (day == 24 || day == 25))
+    cheatsApplyWeather(WEATHER_LIGHT_SNOW);
+
   if (gameConfig.grNoPacks)
     cheatsApplyNoPacks();
 

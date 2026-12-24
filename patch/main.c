@@ -5266,6 +5266,7 @@ int onServerDateTimeResponseRemote(void *connection, void *data)
   memcpy(&msg, data, sizeof(ServerDateTimeMessage_t));
 
   interopData.Month = msg.Month;
+  interopData.Day = msg.Day;
 
   return sizeof(ServerDateTimeMessage_t);
 }
